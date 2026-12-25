@@ -122,8 +122,8 @@ final class FocusTimer: ObservableObject {
         startWork()
     }
 
-    /// "不可跳过"时的软性放行：跳过按钮躲避鼠标 3 次后，第 4 次允许点击跳过。
-    /// 由遮罩 UI 在躲满 3 次后调用，绕过 restUnskippable 的硬拦截。
+    /// "不可跳过"时的软性放行：跳过按钮随机躲避 3~6 次后允许点击跳过。
+    /// 由遮罩 UI 在躲满次数后调用，绕过 restUnskippable 的硬拦截。
     func skipRestAfterDodging() {
         guard phase == .rest else { return }
         startWork()
