@@ -118,6 +118,11 @@ struct RestOverlayView: View {
     /// 但只有主显示器有中间对话框（倒计时/声音/跳过），副屏只有遮罩。
     var showDialog: Bool = true
 
+    // "不可跳过"时跳过按钮的躲避状态（遮罩每次新建，状态自动归零）
+    @State private var dodgeCount = 0        // 已躲避次数，躲满 3 次后放行
+    @State private var buttonOffset: CGFloat = 0
+    @State private var isDodging = false     // 移动动画进行中：期间悬浮/点击不算次数、不打断
+
     var body: some View {
         ZStack {
             // 原版遮罩接近纯黑（采样 [4,4,4]），用 0.85 不透明度
@@ -168,28 +173,62 @@ struct RestOverlayView: View {
                     }
                 }
 
-                // 跳过（"不可跳过"打开时隐藏）
-                if !timer.restUnskippable {
-                    Button {
-                        timer.skipRest()
-                    } label: {
-                        Text("跳过")
-                            .font(.subheadline)
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 30)
-                            .padding(.vertical, 8)
-                            .background(Color.white.opacity(0.22))
-                            .cornerRadius(20)
-                            .contentShape(RoundedRectangle(cornerRadius: 20))
-                    }
-                    .buttonStyle(.plain)
-                    .contentShape(RoundedRectangle(cornerRadius: 20))
-                }
+                // 跳过（"不可跳过"时按钮躲避鼠标，躲满 3 次后第 4 次放行）
+                skipButton
             }
             .padding(.horizontal, 40)
             .padding(.vertical, 32)
             .background(Color(red: 168 / 255, green: 168 / 255, blue: 168 / 255).opacity(0.94)) // 原版卡片灰 #A8A8A8
             .cornerRadius(26)
+    }
+
+    private var skipButton: some View {
+        Button {
+            if timer.restUnskippable {
+                // 躲满 3 次、且不在移动中，才允许点击跳过
+                guard dodgeCount >= 3, !isDodging else { return }
+                timer.skipRestAfterDodging()
+            } else {
+                timer.skipRest()
+            }
+        } label: {
+            Text("跳过")
+                .font(.subheadline)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 30)
+                .padding(.vertical, 8)
+                .background(Color.white.opacity(0.22))
+                .cornerRadius(20)
+                .contentShape(RoundedRectangle(cornerRadius: 20))
+        }
+        .buttonStyle(.plain)
+        .contentShape(RoundedRectangle(cornerRadius: 20))
+        .offset(x: buttonOffset)
+        .onHover { hovering in
+            // 鼠标移上按钮即躲；移动中或已躲满 3 次不再躲
+            guard hovering, timer.restUnskippable, dodgeCount < 3, !isDodging else { return }
+            dodge()
+        }
+    }
+
+    /// 躲避一次：带回弹地横跳到下一个位置（中→右→左→中）。
+    /// 移动期间 isDodging 为真，悬浮和点击都不算次数、也打断不了动画。
+    private func dodge() {
+        isDodging = true
+        dodgeCount += 1
+        let target: CGFloat
+        switch dodgeCount {
+        case 1: target = 110
+        case 2: target = -110
+        default: target = 0
+        }
+        // 低阻尼弹簧：快速横跳 + 过冲回弹
+        withAnimation(.spring(response: 0.38, dampingFraction: 0.42)) {
+            buttonOffset = target
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.55) {
+            isDodging = false
+        }
     }
 }
 
